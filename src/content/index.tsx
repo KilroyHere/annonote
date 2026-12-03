@@ -2,6 +2,7 @@ import { render } from 'preact';
 import componentsCss from '../shared/ui/components.css';
 import { App } from './App';
 import { Controller } from './controller';
+import { PageFit } from './pagefit';
 import sidebarCss from './ui.css';
 
 /** Matches .g-sidebar's width in ui.css. */
@@ -68,20 +69,22 @@ function main() {
 
   // While the sidebar is open, the page is narrowed so the sidebar sits beside it
   // instead of covering it. On narrow windows the sidebar overlays the page as before.
-  let saved: { value: string; priority: string } | null = null;
+  const pageFit = new PageFit(SIDEBAR_WIDTH, (el) => el === host);
+  let resizeTimer: number | undefined;
   const fitPage = () => {
-    const style = document.documentElement.style;
     const want = controller.state.sidebarOpen && window.innerWidth - SIDEBAR_WIDTH >= MIN_PAGE_WIDTH;
-    if (want && !saved) {
-      saved = { value: style.getPropertyValue('margin-right'), priority: style.getPropertyPriority('margin-right') };
-      style.setProperty('margin-right', `${SIDEBAR_WIDTH}px`, 'important');
-    } else if (!want && saved) {
-      if (saved.value) style.setProperty('margin-right', saved.value, saved.priority);
-      else style.removeProperty('margin-right');
-      saved = null;
-    }
+    if (want && !pageFit.isActive) pageFit.apply();
+    else if (!want && pageFit.isActive) pageFit.remove();
   };
-  window.addEventListener('resize', fitPage);
+  const onResize = () => {
+    window.clearTimeout(resizeTimer);
+    resizeTimer = window.setTimeout(() => {
+      // Measure again at the new size.
+      if (pageFit.isActive) pageFit.remove();
+      fitPage();
+    }, 100);
+  };
+  window.addEventListener('resize', onResize);
 
   controller.subscribe(() => {
     const s = controller.state;

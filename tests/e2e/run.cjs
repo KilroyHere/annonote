@@ -45,12 +45,27 @@ function lateHtml() {
     );
 }
 
+// A web-app layout: everything lives in a fixed full-window shell, with a fixed
+// full-width banner and a button pinned to the bottom right.
+const appHtml = `<!doctype html><html><head><title>App shell</title><style>
+  body { margin: 0; font: 16px/1.5 sans-serif; }
+  #shell { position: fixed; inset: 0; display: flex; }
+  #nav { width: 200px; border-right: 1px solid #ccc; }
+  #main { flex: 1; overflow-y: auto; padding: 24px; }
+  #banner { position: fixed; top: 0; left: 0; width: 100vw; height: 8px; background: teal; }
+  #help { position: fixed; right: 16px; bottom: 16px; }
+</style></head><body>
+  <div id="shell"><nav id="nav">Menu</nav><main id="main"><p id="app-text">Rate limiters protect services from bursts of traffic by rejecting requests over a budget.</p></main></div>
+  <div id="banner"></div><button id="help">Help</button>
+</body></html>`;
+
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   if (url.pathname === '/article' || url.pathname === '/mirror') return res.end(articleHtml());
   if (url.pathname === '/late') return res.end(lateHtml());
   if (url.pathname === '/math') return res.end(mathHtml);
+  if (url.pathname === '/app') return res.end(appHtml);
   res.statusCode = 404;
   res.end('not found');
 });
@@ -312,6 +327,28 @@ async function storedPages(sw) {
     await eventually(async () => assert.equal((await layout()).margin, '0px'));
     await page.setViewportSize({ width: 1280, height: 860 });
     await eventually(async () => assert.equal((await layout()).margin, '370px'));
+  });
+
+  await step('pages laid out in a fixed shell (web apps) are pushed aside too', async () => {
+    const app = await context.newPage();
+    await app.goto(`${origin}/app`);
+    const rects = () =>
+      app.evaluate(() =>
+        Object.fromEntries(['main', 'banner', 'help'].map((id) => [id, Math.round(document.getElementById(id).getBoundingClientRect().right)])),
+      );
+    const before = await rects();
+    assert.deepEqual(before, { main: 1280, banner: 1280, help: 1264 });
+    await selectPhrase(app, 'Rate limiters protect services');
+    await app.locator('.g-toolbar').getByRole('button', { name: 'Note' }).click();
+    await app.locator('.g-editor').waitFor();
+    assert.equal(JSON.stringify(await rects()), JSON.stringify({ main: 910, banner: 910, help: 894 }));
+    // Remove the highlight again so the library steps see only the usual pages.
+    await app.locator('.g-editor').getByRole('button', { name: 'Delete highlight' }).click();
+    await app.locator('.g-editor .g-btn-danger').click();
+    await app.getByRole('button', { name: 'Close sidebar' }).click();
+    assert.deepEqual(await rects(), before);
+    assert.equal(await app.evaluate(() => [...document.querySelectorAll('[style]')].filter((e) => e.id).length), 0, 'inline styles removed');
+    await app.close();
   });
 
   await step('highlights survive edits to the page (new intro + reworded sentence)', async () => {
