@@ -4,6 +4,11 @@ import { App } from './App';
 import { Controller } from './controller';
 import sidebarCss from './ui.css';
 
+/** Matches .g-sidebar's width in ui.css. */
+const SIDEBAR_WIDTH = 370;
+/** Narrower than this, the page isn't squeezed; the sidebar covers it instead. */
+const MIN_PAGE_WIDTH = 560;
+
 declare global {
   interface Window {
     __annonoteLoaded?: boolean;
@@ -61,10 +66,28 @@ function main() {
     return overlays!;
   });
 
+  // While the sidebar is open, the page is narrowed so the sidebar sits beside it
+  // instead of covering it. On narrow windows the sidebar overlays the page as before.
+  let saved: { value: string; priority: string } | null = null;
+  const fitPage = () => {
+    const style = document.documentElement.style;
+    const want = controller.state.sidebarOpen && window.innerWidth - SIDEBAR_WIDTH >= MIN_PAGE_WIDTH;
+    if (want && !saved) {
+      saved = { value: style.getPropertyValue('margin-right'), priority: style.getPropertyPriority('margin-right') };
+      style.setProperty('margin-right', `${SIDEBAR_WIDTH}px`, 'important');
+    } else if (!want && saved) {
+      if (saved.value) style.setProperty('margin-right', saved.value, saved.priority);
+      else style.removeProperty('margin-right');
+      saved = null;
+    }
+  };
+  window.addEventListener('resize', fitPage);
+
   controller.subscribe(() => {
     const s = controller.state;
     if (!host && (s.toolbar || s.sidebarOpen || s.toast || s.media)) mount();
     applyTheme();
+    fitPage();
   });
 
   controller.start().catch((err: unknown) => {

@@ -183,6 +183,7 @@ function App() {
     const databaseId = parseDatabaseId(settings.notionDatabaseId);
     if (!settings.notionToken || !databaseId) {
       go('settings');
+      showToast({ kind: 'info', text: 'Connect Notion here first, then send pages from the library.' });
       return;
     }
     const client = new NotionClient(settings.notionToken);
@@ -257,12 +258,22 @@ function App() {
               <IconDownload size={14} />
               Backup (.json)
             </button>
-            {notionReady && (
-              <button type="button" class="g-btn" disabled={!pages?.length || !!busy} onClick={() => pages && void syncToNotion(pages)}>
-                <IconSend size={14} />
-                {notionProgress ? `Sending ${notionProgress}…` : 'Send all to Notion'}
-              </button>
-            )}
+            <button
+              type="button"
+              class="g-btn"
+              disabled={!shownPages.length || !!busy}
+              title={
+                !notionReady
+                  ? 'Connect Notion in Settings to send pages there'
+                  : filteringPages
+                    ? 'Send the pages shown to your Notion database'
+                    : 'Send every page to your Notion database'
+              }
+              onClick={() => void syncToNotion(shownPages)}
+            >
+              <IconSend size={14} />
+              {notionProgress ? `Sending ${notionProgress}…` : `Send to Notion${filteringPages && shownPages.length ? ` · ${shownPages.length}` : ''}`}
+            </button>
             <button
               type="button"
               class="g-icon-btn"
@@ -673,11 +684,16 @@ function PageCard({
           <button type="button" class="g-icon-btn" title="Download .md" aria-label="Download Markdown file" onClick={onDownload}>
             <IconDownload />
           </button>
-          {notionReady && (
-            <button type="button" class="g-icon-btn" title="Send to Notion" aria-label="Send to Notion" disabled={busy} onClick={onNotion}>
-              <IconSend />
-            </button>
-          )}
+          <button
+            type="button"
+            class="g-icon-btn"
+            title={notionReady ? 'Send this page to Notion' : 'Send this page to Notion (connect it in Settings first)'}
+            aria-label="Send this page to Notion"
+            disabled={busy}
+            onClick={onNotion}
+          >
+            <IconSend />
+          </button>
           <button type="button" class="g-icon-btn" title="Delete page" aria-label="Delete page and its highlights" onClick={() => void remove()}>
             <IconTrash />
           </button>

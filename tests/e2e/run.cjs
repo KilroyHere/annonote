@@ -286,6 +286,34 @@ async function storedPages(sw) {
     await page.locator('.g-card.is-focused').filter({ hasText: 'key mechanism' }).waitFor();
   });
 
+  await step('the open sidebar sits beside the page instead of covering it', async () => {
+    const layout = () =>
+      page.evaluate(() => ({
+        margin: getComputedStyle(document.documentElement).marginRight,
+        right: document.getElementById('p3').getBoundingClientRect().right,
+        inline: document.documentElement.style.marginRight,
+      }));
+    let l = await layout();
+    assert.equal(l.margin, '370px');
+    assert.ok(l.right <= 1280 - 370, `text ends at ${l.right}px, under the sidebar`);
+    await page.getByRole('button', { name: 'Close sidebar' }).click();
+    l = await layout();
+    assert.equal(l.margin, '0px');
+    assert.equal(l.inline, '', 'the page style is restored');
+    assert.ok(l.right > 1280 - 370);
+    // Reopen it; on a narrow window it goes back to covering the page.
+    const box = await page.evaluate(() => {
+      const r = [...CSS.highlights.get('annonote-yellow')][0].getClientRects()[0];
+      return { x: r.left + 20, y: r.top + r.height / 2 };
+    });
+    await page.mouse.click(box.x, box.y);
+    await page.locator('.g-card.is-focused').waitFor();
+    await page.setViewportSize({ width: 800, height: 860 });
+    await eventually(async () => assert.equal((await layout()).margin, '0px'));
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await eventually(async () => assert.equal((await layout()).margin, '370px'));
+  });
+
   await step('highlights survive edits to the page (new intro + reworded sentence)', async () => {
     version = 2;
     await page.reload();
@@ -581,6 +609,14 @@ async function storedPages(sw) {
       await chrome.storage.local.set({ settings: { ...settings, theme: 'system' } });
     });
     await eventually(async () => assert.equal(await mp.locator('.g-root').getAttribute('data-theme'), null));
+  });
+
+  await step('Send to Notion is always in the library and leads to setup when not connected', async () => {
+    await lib.locator('.l-actions').getByRole('button', { name: /^Send to Notion/ }).click();
+    await lib.getByRole('heading', { name: 'Notion' }).waitFor();
+    await lib.locator('.l-toast').filter({ hasText: 'Connect Notion here first' }).waitFor();
+    await lib.getByRole('button', { name: 'Back to notes' }).click();
+    assert.equal(await lib.locator('.l-page').first().getByRole('button', { name: 'Send this page to Notion' }).count(), 1);
   });
 
   await step('settings page renders and validates Notion input', async () => {
